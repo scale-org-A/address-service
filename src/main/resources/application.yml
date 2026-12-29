@@ -1,0 +1,245 @@
+# Gemeinsame Konfiguration
+server:
+  http2:
+    enabled: ${app.http2.enabled}
+  ssl:
+    enabled: ${app.ssl.enabled}
+    bundle: microservice
+  port: ${app.server.port}
+  compression:
+    enabled: true
+    mime-types: application/hal+json
+    min-response-size: 2KB
+  error:
+    whitelabel:
+      enabled: false
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+          - prometheus
+          - metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    enable:
+      all: true
+  endpoint.prometheus.enabled: true
+
+omnixys:
+  security:
+      stateless: true
+      csrf-disabled: true
+      permit-all-get-paths:
+        - /health
+        - /health/**
+        - /actuator
+        - /actuator/health
+        - /actuator/health/**
+        - /actuator/info
+        - /actuator/info/**
+      internal-gateway:
+        token: ${INTERNAL_GATEWAY_TOKEN}
+  observability:
+    metrics:
+      prometheus-enabled: true
+    enabled: true
+    service-name: address
+    resource-attributes:
+      service.namespace: omnixys
+      service.version: ${spring.application.version}
+      deployment.environment.name: ${DEPLOYMENT_ENVIRONMENT:${app.env}}
+
+    logs:
+      enabled: ${OTEL_LOGS_ENABLED:true}
+
+    tracing:
+      graphql:
+        enabled: true
+      http:
+        enabled: true
+      enabled: true
+      sampling-probability: 1.0
+
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}
+      transport: ${OTEL_EXPORTER_OTLP_PROTOCOL:http}
+
+  kafka:
+    enabled: true
+
+    bootstrap-servers: ${app.kafka.host}:${app.kafka.port}
+    client-id: address-service
+    group-id: address-consumer
+    topics:
+        event.create.address: event.create.address
+        event.delete.address: event.delete.address
+        authentication.create.addresses: authentication.create.addresses
+        authentication.delete.addresses: authentication.delete.addresses
+
+    consumer:
+      auto-commit: true
+      concurrency: 3
+
+    producer:
+      acks: all
+
+  logger:
+    enabled: true
+    service-name: address
+
+# Spring Boot Einstellungen
+spring:
+  data:
+    redis:
+      host: ${app.valkey.host}
+      port: ${app.valkey.port}
+      password: ${app.valkey.password}
+      timeout: 2s
+
+  checkpoint.restore: onRefresh
+
+  datasource:
+    url: ${app.postgres.url}
+    username: ${app.postgres.username}
+    password: ${app.postgres.password}
+
+  flyway:
+    locations: classpath:db/migration
+    create-schemas: false
+
+  jpa:
+    hibernate:
+      naming.physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+    open-in-view: false
+    properties:
+      hibernate:
+        #default_schema: kunde
+        jdbc:
+          time_zone: Europe/Berlin
+          batch_versioned_data: true
+          # fuer Oracle: der Treiber teilt bei SELECT das Resultat in standardmaessig maximal 10 Datensaetze auf
+          #fetch_size: 10
+        order_inserts: true
+        order_updates: true
+        session.events.log.LOG_QUERIES_SLOWER_THAN_MS: 20
+        xml_mapping_enabled: false
+      jakarta.persistence:
+        sharedCache.mode: ENABLE_SELECTIVE
+        validation.mode: NONE
+
+  graphql:
+    graphiql:
+      enabled: true
+    schema:
+      printer:
+        enabled: true
+
+  profiles:
+    active: ${app.env}
+
+  application:
+    name: address-service
+    version: 26.02.17
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${app.keycloak.uri}
+
+
+
+
+# Applikationsspezifische Einstellungen
+app:
+  seed:
+    enabled: false
+  version: ${spring.application.version}
+  name: ${spring.application.name}
+  groupId: omnixys-${spring.application.name}
+  env: ${ACTIVE_PROFILE:dev}
+  password: p
+  keycloak:
+    uri: ${KC_SERVICE_URI}
+    protocol: ${KC_SERVICE_PROTOCOL}
+    client-secret: ${KC_SERVICE_SECRET}
+    host: ${KC_SERVICE_HOST}
+    port: ${KC_SERVICE_PORT}
+    realm: ${KC_SERVICE_REALM}
+    client-id: ${KC_SERVICE_CLIENT_ID}
+
+  valkey:
+    host: ${VALKEY_HOST}
+    port: ${VALKEY_PORT}
+    password: ${VALKEY_PASSWORD}
+
+  tracing:
+    tempo: ${TEMPO_HOST}
+
+  kafka:
+    host: ${KAFKA_HOST}
+    port: ${KAFKA_PORT}
+
+# Logging-Konfiguration
+logging:
+  file.name: ./tmp/application.log
+  structured:
+    format:
+      file: ecs
+  pattern:
+    console: >
+      %clr(%date{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}){faint} %clr(%5level) %clr(${PID:- }){magenta}
+      %clr(---){faint} %clr([%15.15thread]){faint} %clr(%-40.40logger{39}){cyan}
+      %clr( [traceId=%X{traceId} spanId=%X{spanId}]){faint}
+      %clr(:){faint} %msg%n%wEx
+  level:
+    com.omnixys.address: trace
+
+#    org.springframework.boot.autoconfigure: debug
+#    org.springframework.kafka: debug
+    com.omnixys.observability: debug
+
+    io.opentelemetry.exporter.otlp: DEBUG
+    io.opentelemetry.sdk.trace.export: DEBUG
+    io.opentelemetry: DEBUG
+
+    org.apache.catalina.loader.WebappClassLoaderBase: info
+    org.springframework.boot.availability.ApplicationAvailabilityBean: debug
+    org.springframework.boot.devtools.autoconfigure.ConditionEvaluationDeltaLoggingListener: warn
+    org.springframework.security.core.userdetails.User: error
+    org.springframework.security.web.server.authorization.AuthorizationWebFilter: trace
+    org.springframework.web.reactive.function.client.ExchangeFunctions: trace
+    org.springframework.web.service.invoker.PathVariableArgumentResolver: trace
+    org.springframework.web.service.invoker.RequestHeaderArgumentResolver: trace
+    org.springframework.web.servlet.DispatcherServlet: debug
+    org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor: debug
+    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping: debug
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: error
+    io.micrometer.observation.contextpropagation.ObservationThreadLocalAccessor: error
+    org.hibernate.SQL: info
+    org.hibernate.orm.jdbc.bind: info
+    org.hibernate.SQL_SLOW: warn
+    org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor: debug
+    io.qameta.allure.AllureLifecycle: fatal
+    org.junit.jupiter.engine.descriptor.TestInstanceLifecycleUtils: warn
+    org.springframework.boot.test.context.SpringBootTestContextBootstrapper: warn
+    org.springframework.test.context.support.AbstractContextLoader: warn
+    org.springframework.test.context.support.AnnotationConfigContextLoaderUtils: warn
+    org.springframework.test.context.support.DefaultTestContextBootstrapper: warn
+    org.springframework.data.mongodb: debug
+    org.junit.jupiter: warn
+
+    # org.springframework.graphql: debug
